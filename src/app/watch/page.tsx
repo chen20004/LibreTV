@@ -130,6 +130,10 @@ function WatchContent() {
     return directUrl;
   }, [episodes, indexParam, directUrl]);
 
+  // YouTube entries from the Open Media adapter use the official no-cookie embed URL.
+  // They must render in an iframe rather than being handed to the HTML5 video player.
+  const isYouTubeEmbed = /^https:\/\/www\.youtube-nocookie\.com\/embed\/[A-Za-z0-9_-]{11}(?:\?[^#]*)?$/.test(currentUrl);
+
   const currentIndex = useMemo(() => {
     if (episodes.length > 0) return Math.min(Math.max(indexParam, 0), episodes.length - 1);
     return indexParam;
@@ -330,38 +334,48 @@ function WatchContent() {
           <div>
             <div ref={playerFrameRef} className="aspect-video bg-black rounded-lg overflow-hidden">
               {currentUrl ? (
-                <PlayerShell
-                  url={currentUrl}
-                  title={videoTitle}
-                  adFilter={store.adFilter}
-                  autoplayNext={store.autoplayNext}
-                  skipMark={skipMark}
-                  autoSkipSegments={store.autoSkipSegments}
-                  volumeBoost={store.volumeBoost}
-                  miniProgressBar={store.miniProgressBar}
-                  pendingStart={pendingStart}
-                  onPendingStart={setPendingStart}
-                  onPlayerApi={(api) => { playerApiRef.current = api; }}
-                  onRecordSegment={handleRecordSegment}
-                  episodeKey={`${sourceKey}:${vodId}:${currentIndex}`}
-                  nextUrl={currentIndex + 1 < episodes.length ? episodes[currentIndex + 1] : undefined}
-                  nextEpisodeKey={currentIndex + 1 < episodes.length ? `${sourceKey}:${vodId}:${currentIndex + 1}` : undefined}
-                  getRestorePosition={getRestorePosition}
-                  onTimeUpdate={handleProgress}
-                  onPause={handleProgress}
-                  onEnded={handleEnded}
-                  hasPrevEpisode={currentIndex > 0}
-                  hasNextEpisode={episodes.length > 0 && currentIndex < episodes.length - 1}
-                  onPrevEpisode={() => goEpisode(currentIndex - 1)}
-                  onNextEpisode={() => goEpisode(currentIndex + 1)}
-                  onQuality={(height) => {
-                    // 播放实测是最权威的画质来源，回写后搜索列表里该「源 + 影片」直接显示
-                    if (!sourceKey || !vodId) return;
-                    useAppStore.getState().setQuality({
-                      [qualityKey(sourceKey, vodId)]: { height, from: 'play', timestamp: Date.now() },
-                    });
-                  }}
-                />
+                isYouTubeEmbed ? (
+                  <iframe
+                    src={currentUrl}
+                    title={videoTitle}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allowFullScreen
+                  />
+                ) : (
+                  <PlayerShell
+                    url={currentUrl}
+                    title={videoTitle}
+                    adFilter={store.adFilter}
+                    autoplayNext={store.autoplayNext}
+                    skipMark={skipMark}
+                    autoSkipSegments={store.autoSkipSegments}
+                    volumeBoost={store.volumeBoost}
+                    miniProgressBar={store.miniProgressBar}
+                    pendingStart={pendingStart}
+                    onPendingStart={setPendingStart}
+                    onPlayerApi={(api) => { playerApiRef.current = api; }}
+                    onRecordSegment={handleRecordSegment}
+                    episodeKey={`${sourceKey}:${vodId}:${currentIndex}`}
+                    nextUrl={currentIndex + 1 < episodes.length ? episodes[currentIndex + 1] : undefined}
+                    nextEpisodeKey={currentIndex + 1 < episodes.length ? `${sourceKey}:${vodId}:${currentIndex + 1}` : undefined}
+                    getRestorePosition={getRestorePosition}
+                    onTimeUpdate={handleProgress}
+                    onPause={handleProgress}
+                    onEnded={handleEnded}
+                    hasPrevEpisode={currentIndex > 0}
+                    hasNextEpisode={episodes.length > 0 && currentIndex < episodes.length - 1}
+                    onPrevEpisode={() => goEpisode(currentIndex - 1)}
+                    onNextEpisode={() => goEpisode(currentIndex + 1)}
+                    onQuality={(height) => {
+                      if (!sourceKey || !vodId) return;
+                      useAppStore.getState().setQuality({
+                        [qualityKey(sourceKey, vodId)]: { height, from: 'play', timestamp: Date.now() },
+                      });
+                    }}
+                  />
+                )
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
                   {detailQuery.isLoading ? (

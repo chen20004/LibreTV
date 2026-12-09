@@ -1,14 +1,11 @@
-# Open Media Adapter v1.1
+# Open Media Adapter Changelog
 
-## Fixes
+## v2.0.0
 
-- Added explicit Chinese title aliases for `活死人之夜` / `活死人之夜 1968` to search Internet Archive using the English title `Night of the Living Dead`.
-- Search results include the user's Chinese query in `vod_name` (for example `活死人之夜（Night of the Living Dead）`) so LibreTV's own relevance filter does not discard the English-language Archive result.
-- Excludes files whose filenames explicitly indicate `no-audio` or `silent-video` from playback selection.
-
-## Important limitations
-
-- The alias only fixes title matching; it does not guarantee that Internet Archive currently has a qualifying, explicitly licensed, playable copy.
-- Items still must pass the existing explicit Creative Commons/Public Domain metadata check.
-- Filename filtering can reject files explicitly marked silent, but cannot prove that an unmarked video contains an audio track. A real playback check is still required.
-- `npm run typecheck` could not be completed in the generation environment because the uploaded `node_modules` tree is incomplete (missing type definitions such as `@types/node` and `@types/react`). Run `npm ci`, then `npm run typecheck` and `npm run lint` before merging if possible.
+- 保留 `/api/open-media` Apple CMS 接口路径与 v1.1 Internet Archive `ia_` ID 格式。
+- 新增 PeerTube SepiaSearch 聚合搜索；详情时回源获取 HLS 或直链文件。
+- 新增 Wikimedia Commons 视频文件搜索，并校验机器可读授权。
+- 新增可选 YouTube Data API 搜索；只使用官方可嵌入播放器，不提取视频文件。
+- LibreTV 播放页增加 YouTube no-cookie iframe 分支，其他资源仍走 ArtPlayer/hls.js。
+- 上游采用独立失败隔离，单一提供方超时或限流不影响其他来源。
+- 过滤明确的无声文件名；PeerTube 默认排除非商业许可变体。
