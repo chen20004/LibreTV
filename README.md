@@ -123,6 +123,19 @@ PASSWORD=your-password npm start   # 监听 8080
 | `HTTPS_PROXY` / `HTTP_PROXY` | 否 | 出网代理地址（如 `http://127.0.0.1:7897`）。采集站被 Cloudflare 拦截、或目标站在本地网络不可达时使用；不设置则直连。**系统代理设置（macOS/Windows 系统代理）不会被 Node 继承，必须在此显式配置**，否则表现为「浏览器能访问、服务端请求却 403/超时」。**注意：走代理时连接层的 SSRF / DNS Rebinding 校验不再生效**（TCP 与 DNS 由代理完成），仅保留应用层校验，请只配置可信代理 |
 | `NO_PROXY` / `no_proxy` | 否 | 例外列表（逗号分隔），命中的目标直连不走代理。建议把视频 CDN 域名加进来，避免播放流量绕行代理导致卡顿 |
 
+## 免费开放影视源适配器（实验性）
+
+本仓库提供一个只读的 Apple CMS 兼容接口，首版数据源为 Internet Archive：
+
+- 接口地址：`/api/open-media`
+- 搜索：`/api/open-media?ac=videolist&wd=关键词&pg=1`
+- 详情：`/api/open-media?ac=videolist&ids=影片ID`（由 LibreTV 自动调用）
+- 添加方式：设置 → 源管理 → 点播源 → 添加 API；名称填写 `开放授权影片`，API 地址填写 `https://你的域名/api/open-media`。
+- 只返回元数据中明确标注 Creative Commons 或 Public Domain 授权、且包含 MP4/WebM/OGV 视频文件的条目。未明确标注许可或没有可播放文件的条目会被过滤。
+- 播放地址由 Internet Archive 直接提供；本服务不转存、不代理视频文件。
+
+**限制：** 这是实验性开放片源适配器，不是完整商业影视库。Internet Archive 的电影条目数量、地区可用性、授权元数据和文件格式各不相同；搜索结果可能为空，直接播放也可能受上游文件状态影响。请在实际使用前检查每个条目的原始页面和许可条件。
+
 ## 使用说明
 
 1. **添加点播源**：设置 → 源管理 → 点播源 → 添加 API，填入 Apple CMS 采集站地址（如 `https://example.com/api.php/provide/vod`），可选填详情页地址（部分源需要爬详情页提取播放地址）。
