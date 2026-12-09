@@ -117,6 +117,7 @@ function pickPlayableFile(files: Array<Record<string, unknown>> = []) {
     .filter((file) => {
       if (!file.name) return false;
       const name = file.name.toLowerCase();
+      if (/no[-_ ]?audio|silent[-_ ]?video/.test(name)) return false;
       const format = (file.format || '').toLowerCase();
       const extension = /\.(mp4|m4v|webm|ogv)$/.test(name);
       const knownVideo = /mpeg4|mpeg-4|h\.264|webm|ogg video/.test(format);
@@ -144,10 +145,41 @@ async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (it
   return results;
 }
 
-async function searchItems(keyword: string, page: number) {
-  // Escape Lucene special characters; use a quoted phrase to avoid broad OR matches.
-  const escaped = keyword.replace(/[+\-!(){}\[\]^"~*?:\\/]/g, '\\$&');
-  const query = `mediatype:movies AND (title:"${escaped}" OR description:"${escaped}")`;
+/**
+ * Archive.org does not translate Chinese titles. Keep a small, explicit alias
+ * dictionary for well-known public-domain/open-culture titles. Unknown Chinese
+ * queries are still sent as-is, but are unlikely to match English metadata.
+ */
+const SEARCH_ALIASES: Record<string, string[]> = {
+  '活死人之夜': ['Night of the Living Dead', 'Night of the Living Dead 1968'],
+  '活死人之夜 1968': ['Night of the Living Dead', 'Night of the Living Dead 1968'],
+  '不死族': ['Night of the Living Dead'],
+};
+
+function searchTerms(keyword: string): string[] {
+  const normalized = keyword.trim().toLocaleLowerCase();
+  const aliases = Object.entries(SEARCH_ALIASES)
+    .filter(([key]) => key.toLocaleLowerCase() === normalized)
+    .flatMap(([, values]) => values);
+  return [...new Set([keyword.trim(), ...aliases].filter(Boolean))];
+}
+
+function displayTitle(keyword: string, originalTitle: string): string {
+  // LibreTV performs a second relevance filter against the user's original
+  // keyword. Include the Chinese query in the CMS title so an English Archive
+  // title is not discarded after the upstream alias search succeeds.
+  const normalized = keyword.trim().toLocaleLowerCase();
+  const hasAlias = Object.entries(SEARCH_ALIASES).some(
+    ([key, values]) => key.toLocaleLowerCase() === normalized && values.length > 0
+  );
+  return hasAlias ? `${keyword.trim()}（${originalTitle}）` : originalTitle;
+}
+
+async function searchArchiveTerm(term: string, page: number) {
+  // Search titles and identifiers first. Description-only matches are noisy and
+  // often surface unrelated newsreels or incidental mentions.
+  const escaped = term.replace(/[+\-!(){}\[\]^"~*?:\\/]/g, '\\$&');
+  const query = `mediatype:movies AND (title:"${escaped}" OR identifier:"${escaped}")`;
   const params = new URLSearchParams({
     q: query,
     rows: String(PAGE_SIZE),
@@ -157,9 +189,17 @@ async function searchItems(keyword: string, page: number) {
   for (const field of ['identifier', 'title', 'year', 'creator', 'description', 'licenseurl']) {
     params.append('fl[]', field);
   }
-  const data = await fetchJson<{ response?: { numFound?: number; docs?: IASearchDoc[] } }>(`${IA_ADVANCED_SEARCH}?${params}`);
-  const docs = data.response?.docs || [];
-  const candidates: Candidate[] = docs
+  return fetchJson<{ response?: { numFound?: number; docs?: IASearchDoc[] } }>(`${IA_ADVANCED_SEARCH}?${params}`);
+}
+
+async function searchItems(keyword: string, page: number) {
+  // Query original wording plus known Chinese-to-English title aliases.
+  const responses = await Promise.all(searchTerms(keyword).map((term) => searchArchiveTerm(term, page)));
+  const docs = responses.flatMap((data) => data.response?.docs || []);
+  const uniqueDocs = [...new Map(docs
+    .filter((doc) => typeof doc.identifier === 'string')
+    .map((doc) => [doc.identifier!, doc])).values()];
+  const candidates: Candidate[] = uniqueDocs
     .filter((doc) => typeof doc.identifier === 'string' && typeof doc.title === 'string')
     .map((doc) => ({
       identifier: doc.identifier!,
@@ -188,7 +228,7 @@ async function searchItems(keyword: string, page: number) {
     const { candidate, license, file } = entry!;
     return {
       vod_id: safeIdentifier(candidate.identifier),
-      vod_name: candidate.title,
+      vod_name: displayTitle(keyword, candidate.title),
       vod_pic: `https://archive.org/services/img/${encodeURIComponent(candidate.identifier)}`,
       type_name: '开放授权电影',
       vod_year: candidate.year || '',
@@ -201,7 +241,7 @@ async function searchItems(keyword: string, page: number) {
     };
   });
 
-  return { list, total: data.response?.numFound || list.length };
+  return { list, total: Math.max(list.length, ...responses.map((data) => data.response?.numFound || 0)) };
 }
 
 async function detailItem(rawId: string) {
