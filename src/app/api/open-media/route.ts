@@ -55,7 +55,8 @@ function isOpenLicense(value: unknown): boolean {
 function isAllowedPeerTubeLicense(value: unknown): boolean {
   // PeerTube licence IDs: 2 BY, 3 BY-SA, 4 BY-ND, 8 CC0/Public Domain.
   // Exclude non-commercial variants (5-7) from this general-purpose feed.
-  const id = Number(value);
+  const raw = value && typeof value === 'object' ? (value as { id?: unknown }).id : value;
+  const id = Number(raw);
   return [2, 3, 4, 8].includes(id);
 }
 function safeId(prefix: string, value: string): string {
@@ -240,7 +241,7 @@ async function searchCommons(keyword: string, page: number) {
   return Object.values(info.query?.pages || {}).flatMap((pageInfo) => {
     const image = pageInfo.imageinfo?.[0]; const license = image && commonsLicense(image);
     if (!image || image.mediatype !== 'VIDEO' || !mediaUrlOkay(image.url) || !isOpenLicense(license)) return [];
-    if (!/\.(mp4|webm|ogv|ogg)$/i.test(image.url)) return [];
+    if (!/\.(mp4|webm|ogv|ogg)$/i.test(new URL(image.url).pathname)) return [];
     const fileTitle = pageInfo.title || '';
     return [{ vod_id: safeId('wm', fileTitle), vod_name: displayTitle(keyword, fileTitle.replace(/^File:/, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ')), vod_pic: image.thumburl || '', type_name: categoryFor(fileTitle), vod_area: '全球', vod_remarks: 'Wikimedia Commons · 开放许可', vod_content: `来源：${image.descriptionurl || ''}\n许可：${license || ''}`, _provider: 'Wikimedia Commons' }];
   });
@@ -250,7 +251,7 @@ async function detailCommons(rawId: string) {
   const params = new URLSearchParams({ action: 'query', prop: 'imageinfo', titles: title, iiprop: 'url|mime|mediatype|extmetadata', format: 'json', origin: '*' });
   const data = await fetchJson<CommonsResponse>(`${COMMONS_API}?${params}`);
   const page = Object.values(data.query?.pages || {})[0]; const image = page?.imageinfo?.[0]; const license = image && commonsLicense(image);
-  if (!image || image.mediatype !== 'VIDEO' || !mediaUrlOkay(image.url) || !isOpenLicense(license) || !/\.(mp4|webm|ogv|ogg)$/i.test(image.url)) return null;
+  if (!image || image.mediatype !== 'VIDEO' || !mediaUrlOkay(image.url) || !isOpenLicense(license) || !/\.(mp4|webm|ogv|ogg)$/i.test(new URL(image.url).pathname)) return null;
   const name = (page?.title || title).replace(/^File:/, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ');
   return { vod_id: rawId, vod_name: name, vod_pic: '', type_name: categoryFor(name), vod_area: '全球', vod_remarks: 'Wikimedia Commons · 开放许可', vod_content: `来源：${image.descriptionurl || ''}\n许可：${license}`, vod_play_from: 'Wikimedia Commons', vod_play_url: `正片$${image.url}` };
 }
